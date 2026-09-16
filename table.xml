@@ -1,0 +1,45 @@
+<mujoco model="table_and_drawer">
+  <!-- Furniture fragment. Contains ONLY <worldbody>; the furn/furn_dark classes
+       and the drawer actuator live in dual_so101_phase1.xml.
+       Mid-air drawer option: raise this body's z (e.g. pos="0 -0.38 0.45")
+       and delete the base geom. -->
+  <worldbody>
+    <!-- DINING TABLE (top surface z = 0.75) -->
+    <body name="dining_table">
+      <geom class="furn" name="table_top" pos="0 0.15 0.73" size="0.40 0.30 0.02"/>
+      <geom class="furn" pos=" 0.36  0.41 0.355" size="0.02 0.02 0.355"/>
+      <geom class="furn" pos="-0.36  0.41 0.355" size="0.02 0.02 0.355"/>
+      <geom class="furn" pos=" 0.36 -0.11 0.355" size="0.02 0.02 0.355"/>
+      <geom class="furn" pos="-0.36 -0.11 0.355" size="0.02 0.02 0.355"/>
+    </body>
+
+    <!-- PEDESTAL / CABINET against the table front edge -->
+    <body name="drawer_unit" pos="0 -0.38 0">
+      <geom class="furn_dark" pos="0 0 0.03"     size="0.19 0.19 0.03"/>
+      <geom class="furn_dark" pos=" 0.17 0 0.26" size="0.01 0.19 0.20"/>
+      <geom class="furn_dark" pos="-0.17 0 0.26" size="0.01 0.19 0.20"/>
+      <geom class="furn_dark" pos="0 -0.175 0.26" size="0.17 0.01 0.20"/>
+      <geom class="furn_dark" pos="0 0 0.48"     size="0.19 0.19 0.02"/>
+      <geom class="furn_dark" pos="0 0.185 0.21" size="0.17 0.01 0.15"/>
+
+      <!-- DRAWER (slide joint, opens toward the arms) -->
+      <body name="drawer" pos="0 0.19 0.41">
+        <joint name="drawer_slide" type="slide" axis="0 1 0" range="0 0.16"
+               damping="6" armature="0.2" frictionloss="0.5"/>
+        <geom class="furn_dark" name="drawer_front" pos="0 0 0"      size="0.175 0.009 0.05"/>
+        <geom class="furn_dark" pos="0 0.025 0"                      size="0.06 0.007 0.007"/>
+        <geom class="furn_dark" pos="0 -0.17 -0.03"                  size="0.14 0.17 0.008"/>
+        <geom class="furn_dark" pos=" 0.145 -0.17 0"                 size="0.006 0.17 0.035"/>
+        <geom class="furn_dark" pos="-0.145 -0.17 0"                 size="0.006 0.17 0.035"/>
+        <geom class="furn_dark" pos="0 -0.335 0"                     size="0.14 0.006 0.035"/>
+
+        <!-- dinner plate inside drawer (rigid; add <freejoint/> body in Phase 2) -->
+        <geom type="mesh" mesh="dinner_plate" pos="-0.04 -0.17 -0.005" rgba="0.9 0.9 0.9 1"/>
+        <geom type="box" pos="-0.04 -0.17 -0.014" size="0.09 0.10 0.006" rgba="0.9 0.9 0.9 1"/>
+        <!-- fork inside drawer -->
+        <geom type="mesh" mesh="fork" pos="0.08 -0.15 -0.012" euler="0 0 1.5708" rgba="0.75 0.75 0.78 1"/>
+        <geom type="box" pos="0.08 -0.15 -0.016" size="0.02 0.08 0.004" rgba="0.75 0.75 0.78 1"/>
+      </body>
+    </body>
+  </worldbody>
+</mujoco>
