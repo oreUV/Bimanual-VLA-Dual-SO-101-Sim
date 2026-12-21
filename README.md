@@ -4,11 +4,11 @@ Record two simulated SO-101 arms, reconstruct synchronized camera views, and com
 
 **Start with the [motion review](docs/motion-review.html).** Download the HTML file and open it locally. Choose a joint, scrub the video, and compare measured positions with the policy rollout. The five-second example moves both arms and operates a separately actuated drawer. It tests the software pipeline. This baseline does not train the scripted drawer sequence.
 
-## Studio 2.2 • Handle to drawer
+## Studio 2.3 • Handle to drawer
 
 At launch the orange right arm grips the mug by its handle. The teal left arm pulls the drawer open while the right holds the mug, then the right lowers the mug into the drawer and releases it. F6 repeats the sequence. Space pauses it. C returns to the original manual scene and Enter starts a manual recording.
 
-The timed trajectory assumes the supplied scene. Studio generates a separate stow.xml with an empty drawer, an open-ended pull, a smaller drawer front, a mug with a separately collidable handle, and high-friction fingertip pads. The mug shell uses a cylindrical collision proxy. The drawer motor has zero gain. No attachment or magnetic assist is used. Success requires a handle lift over 5 cm, a left-hand pull, and at least one second of stable upright support inside the drawer after release.
+The timed trajectory assumes the supplied scene. Studio generates a separate stow.xml with a 14 cm side plate, a centered two-post pull, a smaller drawer front, a mug with a separately collidable handle, and high-friction fingertip pads. The mug shell uses a cylindrical collision proxy. The drawer motor has zero gain. No attachment or magnetic assist is used. Success requires a handle lift over 5 cm, a left-hand pull, and at least one second of stable upright support inside the drawer after release.
 
 ## Studio controls
 

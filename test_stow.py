@@ -30,3 +30,10 @@ class StowTest(unittest.TestCase):
                 self.assertTrue(task.pulled)
                 self.assertGreater(task.slide.qpos[0], 0.15)
                 self.assertGreater(task.settled, 1)
+                plate = lab.d.body("prop_dinner_plate")
+                x, y, z = plate.xpos - task.drawer.xpos
+                self.assertAlmostEqual(x, -0.062, delta=0.005)
+                self.assertAlmostEqual(y, -0.095, delta=0.01)
+                self.assertAlmostEqual(z, -0.022, delta=0.005)
+                self.assertGreater(plate.xmat[8], 0.98)
+                self.assertGreater(task.mug.xpos[0] - plate.xpos[0], 0.103)

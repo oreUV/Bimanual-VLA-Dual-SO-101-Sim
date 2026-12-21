@@ -8,8 +8,13 @@ import numpy as np
 
 def configure(tree):
     world = tree.find("worldbody")
-    for name in ["prop_cutlery", "prop_dinner_plate", "prop_fork"]:
+    for name in ["prop_cutlery", "prop_fork"]:
         world.remove(world.find(f"body[@name='{name}']"))
+    # Side plate on the left, leaving the right bay clear for the mug.
+    plate = world.find("body[@name='prop_dinner_plate']")
+    plate.set("pos", "-.062 -.375 .520")
+    plate.find("geom").set("pos", ".02445 .000006 -.00098")
+    tree.find(".//mesh[@name='mesh_dinner_plate']").set("scale", ".0005 .0005 .0005")
     mug = world.find("body[@name='prop_coffee_mug']")
     mug.set("pos", "0.035 -0.42 0.63")
     mug.remove(mug.find("geom"))
@@ -67,22 +72,28 @@ def configure(tree):
     for g in drawer.findall("geom"):
         if np.isclose(float(g.get("pos").split()[1]), 0.0315):
             drawer.remove(g)
-    # Open-ended pull lets the closed left fingers enter from the side.
     drawer.find("geom[@name='drawer_front']").attrib.update(
         size=".149 .009 .026", pos="0 0 -.006"
     )
-    drawer.find("geom[@name='drawer_handle']").attrib.update(
-        pos="-.09 .09 .017", size=".054 .01 .014"
+    bar = drawer.find("geom[@name='drawer_handle']")
+    bar.attrib.update(
+        type="capsule", pos="0 .066 .009", size=".008 .121", euler="0 1.570796 0"
     )
-    drawer.find("site").set("pos", "-.09 .09 .017")
-    ET.SubElement(
-        drawer,
-        "geom",
-        type="box",
-        pos="-.04 .045 .017",
-        size=".006 .045 .009",
-        rgba=".15 .18 .22 1",
-    )
+    drawer.find("site").set("pos", "0 .066 .009")
+    for side in (-1, 1):
+        for name, y, radius, length in (
+            ("post", 0.037, 0.007, 0.029),
+            ("collar", 0.012, 0.012, 0.004),
+        ):
+            ET.SubElement(
+                drawer,
+                "geom",
+                name=f"pull_{name}_{side}",
+                type="cylinder",
+                pos=f"{side * 0.112} {y} .009",
+                size=f"{radius} {length}",
+                euler="1.570796 0 0",
+            )
     drawer.find("joint").set("frictionloss", "1")
     tree.find(".//position[@name='drawer_slide']").attrib.update(kp="0", kv="0")
     for name, pos, size in [
@@ -146,19 +157,29 @@ class Pickup:
                 v[6:12] = [0, a, b, -a - b, 1.62, j]
                 v[16:18] = x, y
             if left:
-                x, y = left
+                x, y, v[2] = left
                 v[5] = -0.15
                 v[13:15] = x, y
             self.points.append((t, v, label))
 
-        add(1.4, "Align", (0, 0, 0, 0.16, 0.28), (0, 0.045))
+        add(1.4, "Align", (0, 0, 0, 0.16, 0.28), (0, 0.09, -0.43))
         add(2.5, "Reach", (0.55, -0.55, -0.096, 0.14, 0.28))
         add(3.7, "Handle", (0.55, -0.55, -0.096, 0.068, 0.28))
         add(4.3, "Grip", (0.55, -0.55, -0.096, 0.068, 0.005))
         add(5.8, "Lift", (0.15, -0.48, -0.096, 0.068, 0.005))
-        add(7, "Hook", left=(0.105, 0.045))
-        add(8.6, "Pull", left=(0.105, 0.246))
-        add(10.2, "Transfer", (0.15, -0.48, -0.096, 0.29, 0.005))
+        add(6.45, "Above pull", left=(0.14, 0.09, -0.43))
+        add(7, "Hook", left=(0.14, 0.033, 0))
+        add(8.6, "Pull", left=(0.14, 0.234, 0))
+        add(8.95, "Hold", (0.15, -0.48, -0.096, 0.09, 0.005))
+        add(
+            9.55,
+            "Clear pull",
+            (0.15, -0.48, -0.096, 0.18, 0.005),
+            left=(0.14, 0.275, -0.43),
+        )
+        add(
+            10.2, "Transfer", (0.15, -0.48, -0.096, 0.29, 0.005), left=(0, 0.275, -0.43)
+        )
         add(12.6, "Lower", (1.54, -1.54, -0.096, 0.345, 0.005))
         add(13.2, "Release", (1.54, -1.54, -0.096, 0.345, 0.32))
         add(14.6, "Withdraw", (1.54, -1.54, -0.096, 0.46, 0.32))

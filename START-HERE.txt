@@ -1,4 +1,4 @@
-SO-101 STUDIO 2.2  |  Windows 10/11 x64
+SO-101 STUDIO 2.3  |  Windows 10/11 x64
 =======================================
 
 Choose Extract All into a short, writable path such as Documents\Robots.

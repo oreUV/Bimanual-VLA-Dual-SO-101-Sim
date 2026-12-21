@@ -17,6 +17,8 @@ def display_model(original):
     with np.load(PREVIEW, allow_pickle=False) as assets:
         for i in range(m.nmesh):
             k = m.mesh(i).name
+            if k == "mesh_dinner_plate":
+                continue  # This mesh has a different scale in the placement scene.
             if k + "_size" not in assets or list(assets[k + "_size"]) != [
                 m.mesh_vertnum[i],
                 m.mesh_facenum[i],
@@ -98,7 +100,16 @@ def palette(model):
         if body == "drawer":
             color = (0.66, 0.71, 0.76) if name == "drawer_front" else (0.18, 0.22, 0.28)
         if name == "drawer_handle":
-            color = (0.08, 0.11, 0.15)
+            color = (0.88, 0.67, 0.39)
+        if name.startswith("pull_post"):
+            color = (0.65, 0.45, 0.24)
+        if name.startswith("pull_collar"):
+            color = (0.095, 0.11, 0.15)
+        if (
+            name == "drawer_front"
+            and model.geom("drawer_handle").type[0] == mj.mjtGeom.mjGEOM_CAPSULE
+        ):
+            color = (0.18, 0.26, 0.33)
         if name == "geom_coffee_mug":
             color = (0.99, 0.63, 0.17)
         if name.endswith("_chassis"):

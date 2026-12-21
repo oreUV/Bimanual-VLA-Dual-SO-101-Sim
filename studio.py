@@ -313,7 +313,7 @@ def launch(folder, frames=0, snapshot=None, full=False):
         mode = glfw.get_video_mode(glfw.get_primary_monitor())
         w, h = min(1280, mode.size.width - 64), min(800, mode.size.height - 110)
         window = glfw.create_window(
-            max(840, w), max(590, h), "SO-101 Studio  /  2.2", None, None
+            max(840, w), max(590, h), "SO-101 Studio  /  2.3", None, None
         )
         if not window:
             raise RuntimeError(
