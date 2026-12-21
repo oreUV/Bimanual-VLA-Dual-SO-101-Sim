@@ -1,3 +1,7 @@
+## Automatic cup pickup
+
+Studio 2.1 starts a scripted two-arm pickup in the standard scene. Both grippers squeeze the mug from opposite sides, with grasp assist disabled. The demo pauses after two seconds of continuous bilateral contact above 5 cm of lift, or reports a missed grip. F6 restarts, C returns to manual control, and Enter starts a manual recording. This trajectory assumes the original scene and cup placement.
+
 # Dual SO-101 • Bimanual imitation lab
 
 Record two simulated SO-101 arms, reconstruct synchronized camera views, and compare a learned controller against a reference trajectory on an Intel CPU.

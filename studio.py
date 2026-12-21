@@ -11,6 +11,7 @@ import numpy as np
 from PIL import Image
 
 from lab import FPS, ROOT, DualArmSceneGenerator, Lab, setup
+from pickup import Pickup
 from studio_render import View
 from studio_ui import UI
 
@@ -31,6 +32,7 @@ class Studio:
         self.drag = None
         self.held = {}
         self.debt = 0
+        self.pickup = None
 
         glfw.set_key_callback(window, self.key)
         glfw.set_mouse_button_callback(window, self.click)
@@ -59,6 +61,28 @@ class Studio:
     def action(self, cmd):
         self.ui.next = 0
         s = self.lab.sim
+        if cmd == "pickup":
+            if self.recording:
+                self.tell("Save or discard the current take first")
+                return
+            self.held.clear()
+            self.debt = 0
+            self.paused = False
+            self.notice_end = 0
+            self.view.select(0)
+            self.pickup = Pickup(self.lab)
+            return
+        if self.pickup:
+            if cmd in ("record", "reset"):
+                self.pickup = None
+                self.paused = False
+                s.assist_on = True
+            elif cmd == "pause" and self.pickup.done:
+                self.action("pickup")
+                return
+            elif not cmd.startswith("cam") and cmd not in ("shadow", "pause"):
+                self.tell("Press C for manual control")
+                return
         if cmd.startswith("cam"):
             self.view.select(int(cmd[-1]))
         elif cmd.startswith("key"):
@@ -111,6 +135,7 @@ class Studio:
             self.action("cam" + str(key - glfw.KEY_F1))
             return
         commands = {
+            glfw.KEY_F6: "pickup",
             glfw.KEY_ENTER: "record",
             glfw.KEY_KP_ENTER: "record",
             glfw.KEY_BACKSPACE: "discard",
@@ -125,7 +150,7 @@ class Studio:
             self.action(commands[key])
         elif key in (glfw.KEY_EQUAL, glfw.KEY_MINUS):
             self.scroll(win, 0, 1 if key == glfw.KEY_EQUAL else -1)
-        elif key > 0:
+        elif key > 0 and not self.pickup:
             self.lab.sim.apply_key(key)
             if self.lab.sim.mapper.resolve(key) or key in (
                 50,
@@ -183,7 +208,16 @@ class Studio:
                 self.lab.sim.apply_key(key)
                 self.held[key] = now + 0.06
         self.debt = min(0.1, self.debt + elapsed)
-        if self.recording:
+        if self.pickup:
+            dt = self.lab.m.opt.timestep
+            while self.debt >= dt:
+                self.pickup.step()
+                self.debt -= dt
+                if self.pickup.done:
+                    self.paused = True
+                    self.ui.next = 0
+                    break
+        elif self.recording:
             while self.debt >= 1 / FPS:
                 self.lab.step()
                 self.debt -= 1 / FPS
@@ -257,7 +291,7 @@ def launch(folder, frames=0, snapshot=None, full=False):
         mode = glfw.get_video_mode(glfw.get_primary_monitor())
         w, h = min(1280, mode.size.width - 64), min(800, mode.size.height - 110)
         window = glfw.create_window(
-            max(840, w), max(590, h), "SO-101 Studio  /  2.0", None, None
+            max(840, w), max(590, h), "SO-101 Studio  /  2.1", None, None
         )
         if not window:
             raise RuntimeError(
@@ -267,6 +301,7 @@ def launch(folder, frames=0, snapshot=None, full=False):
         glfw.make_context_current(window)
         glfw.swap_interval(0)
         app = Studio(window, folder, full)
+        app.action("pickup")
         try:
             app.loop(frames, snapshot)
         finally:

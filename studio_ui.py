@@ -130,7 +130,9 @@ class UI:
                 TEAL if selected else CARD,
             )
             x += 88
-        p.text(self.w - 205, 30, f"{app.fps:.0f} FPS", 13, MUTED, True, "rm")
+        p.button(x + 4, 13, 110, 34, "Pick cup  F6", "pickup", BG, ORANGE)
+        if self.w - x > 400:
+            p.text(self.w - 205, 30, f"{app.fps:.0f} FPS", 13, MUTED, True, "rm")
         p.button(self.w - 185, 13, 76, 34, "Play" if app.paused else "Pause", "pause")
         p.button(self.w - 99, 13, 80, 34, "Reset", "reset")
         p.finish()
@@ -240,6 +242,8 @@ class UI:
         message = "Drag to orbit   /   Right drag to pan   /   Scroll to zoom"
         if app.view.index:
             message = "Fixed view   /   V cycles cameras"
+        if app.pickup:
+            message = app.pickup.status + "   /   C for manual"
         if live:
             message = "Enter saves    /    Backspace discards"
         if time.monotonic() < app.notice_end:
