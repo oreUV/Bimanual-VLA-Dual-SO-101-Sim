@@ -1,0 +1,72 @@
+"""Display integration check. Run after lab setup with a working OpenGL desktop."""
+
+import tempfile
+from pathlib import Path
+
+import glfw
+import numpy as np
+
+from studio import ROOT, Studio
+
+
+def smoke():
+    if not glfw.init():
+        raise RuntimeError("Desktop display required")
+    try:
+        win = glfw.create_window(900, 610, "Integration test", None, None)
+        glfw.make_context_current(win)
+        app = Studio(win, ROOT / "runs")
+        try:
+            with tempfile.TemporaryDirectory() as folder:
+                app.folder = Path(folder)
+                app.loop(2)
+
+                def press(k):
+                    app.key(win, k, 0, glfw.PRESS, 0)
+                    app.key(win, k, 0, glfw.RELEASE, 0)
+
+                def click(name):
+                    x, y, w, h, _ = next(hit for hit in app.ui.hits if hit[-1] == name)
+                    assert app.ui.hit(x + w / 2, y + h / 2) == name
+                    app.action(name)
+
+                for i in range(4):
+                    click("cam" + str(i))
+                    app.loop(2)
+                    assert app.view.index == i
+                click("cam0")
+                click("pause")
+                t = app.lab.d.time
+                app.update(0.1)
+                assert app.lab.d.time == t
+                press(glfw.KEY_SPACE)
+                click("base")
+                assert app.lab.sim.active_robot == "right"
+                click("reset")
+                click("record")
+                press(glfw.KEY_Q)
+                press(glfw.KEY_U)
+                press(glfw.KEY_Y)
+                for _ in range(60):
+                    app.update(1 / 60)
+                press(glfw.KEY_ENTER)
+                take = next(app.folder.glob("human*.npz"))
+                data = app.lab.load(take)
+                assert data["state"].shape == (30, 19)
+                assert np.all(data["action"][-1, [0, 6, 12]] > 0)
+                assert all(idx >= 0 for idx in app.lab.sim.site_ids.values())
+                click("record")
+                app.update(0.05)
+                press(glfw.KEY_BACKSPACE)
+                assert not app.recording and len(list(app.folder.iterdir())) == 1
+                print(
+                    "PASS: cameras, pause, base switch, reset, recording, both arms, drawer, discard"
+                )
+        finally:
+            app.view.context.free()
+    finally:
+        glfw.terminate()
+
+
+if __name__ == "__main__":
+    smoke()

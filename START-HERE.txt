@@ -1,0 +1,36 @@
+SO-101 STUDIO 2.0  |  Windows 10/11 x64
+=======================================
+
+Choose Extract All into a short, writable path such as Documents\Robots.
+Open SO101-Studio, then double-click START.bat. Give the first launch a
+few seconds. Keep the runtime and runs folders beside the launcher.
+The portable Studio uses its own Python and requires no pip installation.
+The smaller source ZIP needs 64-bit Python 3.12 and internet access.
+
+Orbit with the left mouse button. Pan with the right. Scroll to zoom.
+F1 resets the orbit camera, F2 shows the top camera, F3/F4 select the
+wrists. V cycles. F5 toggles shadows. Leave them off for higher FPS.
+Click the keys on the panel or use your keyboard. Hold keys to repeat.
+Left arm = teal. Right arm = orange. 0 switches the active mobile base.
+8/2 drive, 4/6 steer, 7/9 snap turn, 5 returns the base to its origin.
+Y toggles the drawer, H closes it, G toggles grasp assist.
+Space pauses, C resets the scene, Esc closes Studio.
+
+Enter starts a take from home. Enter again saves it as runs\human-*.npz.
+Backspace discards a take. Closing the window saves an active take with
+at least one sample. Back up your recordings before replacing this folder.
+The time counter and sample rate are based on simulation time.
+
+Optional training tools: LAB.bat uses a separate installed Python 3.12
+and downloads OpenVINO and video dependencies. Choose 3 for the scripted
+example. You do not need LAB.bat to run Studio.
+
+Troubleshooting: extract the entire folder first. If you see a DLL
+error, install Microsoft's current Visual C++ 2015-2022 x64 Redistributable.
+For graphics errors update your Intel, NVIDIA or AMD graphics driver.
+See %TEMP%\SO101-Studio.log or run runtime\python.exe studio.py from
+the extracted project folder to see console errors.
+
+Runtime sources: official Python 3.12.10 x64 NuGet distribution and
+Windows wheels from PyPI. Python license in runtime\LICENSE.txt.
+Package licenses are inside runtime\Lib\site-packages.

@@ -1,0 +1,63 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SO-101 • Motion review</title>
+<style>
+body{background:#0b111a;color:#eff6fb;font:16px system-ui;margin:5vw auto;padding:0 5vw;max-width:1000px}
+header,section{display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px}
+header,small{font:600 12px monospace;letter-spacing:1.5px;color:#8de6cc;text-transform:uppercase}
+h1{font-size:clamp(30px,5vw,56px);letter-spacing:-.05em;margin:24px 0 8px}
+p{color:#aec0d4;line-height:1.6}
+article{flex:1;min-width:160px;padding:20px;background:#151f2d;border-radius:12px}
+b{display:block;font:500 28px monospace;margin-top:10px}
+canvas,video{width:100%;border-radius:10px;background:#101a26}
+canvas{height:240px;cursor:crosshair}
+select{background:#182433;color:white;border:1px solid #435365;padding:10px;border-radius:6px}
+i{color:#ffb36f;font-style:normal}
+</style>
+<header>SO-101 / Motion review <span id="device"></span></header>
+<h1>How closely did it follow?</h1>
+<p id="description"></p>
+<section id="cards"></section>
+<p><select aria-label="Joint" id="joint"></select> &nbsp; <small>Reference</small> &nbsp; <small><i>Policy</i></small></p>
+<canvas id="plot"></canvas>
+<p id="cursor"></p>
+<video id="movie" muted controls playsinline hidden></video>
+<p>Hover over the plot to inspect a sample. Video, when present, shows the reference. The drawer has its own actuator. Tracking it does not establish a successful grasp.</p>
+<script>
+const data=__DATA__;
+const $=id=>document.getElementById(id);
+$('device').textContent=data.device;
+$('description').textContent=data.source+' reference · '+data.frames+' samples · OpenVINO closed-loop simulation · '+data.reference;
+for(const [label,value,unit] of [['Arm RMSE',data.arm_rmse_rad,'rad'],['Drawer RMSE',data.drawer_rmse_mm,'mm'],['Median call',data.median_call_ms,'ms']]){
+ $('cards').innerHTML+='<article><small>'+label+'</small><b>'+value.toFixed(4)+' '+unit+'</b></article>';
+}
+data.names.forEach((name,i)=>$('joint').add(new Option(name,i)));
+$('joint').value=data.names.indexOf('drawer_slide');
+const canvas=$('plot'), video=$('movie');
+if(data.video){video.src=data.video;video.hidden=false}
+function draw(frame=0){
+ const j=+$('joint').value, unit=/drawer|base_[xy]_/.test(data.names[j])?'m':'rad';
+ const series=[data.ref,data.pred].map(rows=>rows.map(row=>row[j]));
+ const lo=Math.min(...series.flat()),hi=Math.max(...series.flat());
+ const w=canvas.clientWidth,h=240,d=devicePixelRatio;
+ canvas.width=w*d;canvas.height=h*d;
+ const c=canvas.getContext('2d');c.scale(d,d);
+ const x=i=>12+(w-24)*i/(data.frames-1);
+ c.font='12px monospace';
+ for(let i=0;i<=4;i++){
+  c.fillStyle='#253545';c.fillRect(0,24+48*i,w,1);
+  c.fillStyle='#91a6bc';c.fillText((hi-(hi-lo)*i/4).toFixed(4),12,20+48*i);
+ }
+ series.forEach((a,k)=>{
+  c.strokeStyle=['#8de6cc','#ffb36f'][k];c.lineWidth=2;c.setLineDash(k?[6,5]:[]);
+  c.beginPath();a.forEach((v,i)=>c.lineTo(x(i),24+192*(hi-v)/(hi-lo||1)));c.stroke();
+ });
+ c.fillStyle='white';c.fillRect(x(frame),0,1,h);
+ $('cursor').textContent=data.time[frame].toFixed(3)+' s   /   Reference '+series[0][frame].toFixed(5)+' '+unit+'   /   Policy '+series[1][frame].toFixed(5)+' '+unit;
+}
+canvas.onpointermove=e=>draw(Math.max(0,Math.min(data.frames-1,Math.round((e.offsetX-12)/(canvas.clientWidth-24)*(data.frames-1)))));
+video.ontimeupdate=()=>draw(Math.min(data.frames-1,Math.round(video.currentTime*30)));
+$('joint').onchange=window.onresize=()=>draw();
+draw();
+</script>

@@ -26,7 +26,7 @@ Scene features
 
 Keybinds (work in BOTH windows)
 -------------------------------
-Left arm   : q/a w/s e/d r/f t/g z/x      (J1..J6)
+Left arm   : q/a w/s e/d r/f t/b z/x      (J1..J6)
 Right arm  : u/j i/k o/l p/; [/' n/m      (J1..J6)
 Base drive : INSERT / HOME / 0 switch arm | 8/2 fwd-back | 4/6 steer | 7/9 snap45 | 5 stop
 Drawer     : y toggle | h force-close
@@ -50,9 +50,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 
+import numpy as np
+
 try:
     import cv2
-    import numpy as np
     HAS_CV2 = True
 except ImportError:  # headless environments (e.g. some Physical AI Studio containers)
     HAS_CV2 = False
@@ -256,7 +257,7 @@ class InputKeyMapper:
             ("w", "s", "left", 1, ra, "L Shoulder"),
             ("e", "d", "left", 2, ra, "L Elbow"),
             ("r", "f", "left", 3, ra, "L WristPitch"),
-            ("t", "g", "left", 4, ra, "L WristRoll"),
+            ("t", "b", "left", 4, ra, "L WristRoll"),
             ("z", "x", "left", 5, rg, "L Gripper"),
             ("u", "j", "right", 0, rb, "R BaseYaw"),
             ("i", "k", "right", 1, ra, "R Shoulder"),
@@ -405,7 +406,7 @@ class HUDOverlayEngine:
 
         # ---- header banner ----
         cv2.rectangle(frame, P(0, 0), P(640, 80), (18, 18, 22), -1)
-        cv2.putText(frame, "LEFT SO-101  q/a w/s e/d r/f t/g z/x", P(10, 18),
+        cv2.putText(frame, "LEFT SO-101  q/a w/s e/d r/f t/b z/x", P(10, 18),
                     cv2.FONT_HERSHEY_SIMPLEX, F(0.42), (0, 255, 0), 1)
         t = targets["left"]
         cv2.putText(frame, f"J1:{t[0]:+.2f} J2:{t[1]:+.2f} J3:{t[2]:+.2f} "
@@ -782,7 +783,7 @@ class DualArmSceneGenerator:
             grip = mj.find(f".//body[@name='{pname}gripper']")
             if grip is not None:
                 ET.SubElement(grip, "camera", name=f"{pname}wrist_cam",
-                              pos="0 0 0.09", fovy="70")
+                              pos="0 0.075 -0.035", euler="-0.85 0 0", fovy="80")
 
     # ---------- stage 7: actuators (arms copied, drawer + bases appended) ----------
     def _stage_actuators(self, mj: ET.Element, robot_root: ET.Element) -> None:
@@ -899,7 +900,7 @@ class TeleopRunner:
                 self.act_addr[f"{a}_{j}"] = aid
                 self.lo[a][k], self.hi[a][k] = self.model.actuator_ctrlrange[aid]
         self.site_ids = {a: mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_SITE,
-                                              f"{a}gripperframe") for a in self.arms}
+                                              f"{a}_gripperframe") for a in self.arms}
         self.prop_ids = [b for b in range(self.model.nbody)
                          if (mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_BODY, b)
                              or "").startswith("prop_")]
@@ -1093,6 +1094,7 @@ class TeleopRunner:
 
     def _step_assist(self) -> int:
         """Soft-magnet grasp assist; returns how many props are currently held."""
+        self.data.qfrc_applied.fill(0)
         if not self.assist_on:
             return 0
         held = 0
@@ -1126,7 +1128,7 @@ class TeleopRunner:
                 n = np.linalg.norm(force)
                 if n > CFG.assist_force_max:
                     force *= CFG.assist_force_max / n
-                mujoco.mj_applyFT(self.model, self.data, force, np.zeros(3), p_pos, cur, False)
+                mujoco.mj_applyFT(self.model, self.data, force, np.zeros(3), p_pos, cur, self.data.qfrc_applied)
         return held
 
     def _slew_commands(self) -> None:

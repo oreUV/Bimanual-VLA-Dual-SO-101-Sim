@@ -1,39 +1,71 @@
-# Bimanual-VLA-Dual-SO-101-Sim
-A custom MuJoCo simulation environment for dual LeRobot SO-101 arms, interactive dining props, and planar mobile base teleoperation.
-# Dual SO-101 Arm Simulation & Manipulation Setup
+# Dual SO-101 • Bimanual imitation lab
 
-This repository documents the design, implementation, and iterative development of a dual-arm robotic simulation environment using MuJoCo. Built specifically for the Intel Physical AI Studio challenge, this project establishes a realistic, interactive household manipulation scene (Phase 1) that serves as the foundation for LeRobot data collection and OpenVINO-optimized inference in subsequent phases.
+Record two simulated SO-101 arms, reconstruct synchronized camera views, and compare a learned controller against a reference trajectory on an Intel CPU.
+
+**Start with the [motion review](docs/motion-review.html).** Download the HTML file and open it locally. Choose a joint, scrub the video, and compare measured positions with the policy rollout. The five-second example moves both arms and operates a separately actuated drawer. It tests the software pipeline. Grasping, retrieval and placement remain research goals.
+
+## Studio 2.0
+
+![Single-window desktop simulator](docs/studio.png)
+
+**Windows x64 portable edition** — extract the entire ZIP and open `START.bat`. The bundled interpreter runs only the simulator and capture tools. Use `LAB.bat` for the optional training environment. See [START-HERE.txt](START-HERE.txt) for controls and troubleshooting.
+
+**From a checkout** — install the lab dependencies below, run `python lab.py setup`, then `python studio.py` from a graphical terminal. One GLFW window displays the active camera, joint controls, drawer, assist and recording status. Click controls or use the keyboard. Enter begins a take from home. Press Enter again to save, or Backspace to discard. Closing Studio saves a nonempty active take.
+
+Press F1–F4 to switch between orbit, top and the wrist cameras. Drag to orbit, right-drag to pan, scroll to zoom. F5 toggles shadows. Space pauses simulation. The compact display meshes are for interactive rendering only. The simulation and offline data pipeline use original model geometry. Run `python studio.py --full` for original display meshes. To regenerate `preview.npz` after changing assets, install `meshoptimizer==0.2.30a0` and run `python build_preview.py` after setup. Run `python check_studio.py` with a display to check the interactive path.
+
+## Run the experiment
+
+Use Python 3.12, system libarchive with RAR5 support, and FFmpeg with libx264. The cloud machine already has a virtual environment at `/workspace/so101/venv`. Activate it with `source /workspace/so101/venv/bin/activate`. For a fresh Linux checkout run the following first.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-lab.txt
+```
+
+From the repository root, run the following in Bash. The replay step requires OpenGL. On headless Linux with Mesa use EGL as shown. Omit the EGL setting when using a desktop.
+
+```bash
+python lab.py setup
+python lab.py demo
+episode=$(ls -t runs/demo-*.npz | head -1)
+MUJOCO_GL=egl python lab.py replay "$episode"
+python lab.py train "$episode"
+python lab.py eval "$episode"
+python -m unittest -v
+```
+
+Setup extracts missing meshes and model definitions from the bundled archives, then builds and validates the MJCF. Use `--root DIRECTORY` before the command to isolate different experiments. Training replaces the current policy in that directory. Evaluation writes a new trajectory, JSON metrics and HTML report each time. Run replay before evaluation to embed the reference video. Replay replaces the episode's derived NPY and MP4 files.
+
+## Record a human demonstration
+
+For the legacy OpenCV recorder, run `python lab.py record` in a graphical terminal. Focus the top camera window. Enter starts from home, Enter again saves, Backspace or C discards, and Esc exits without saving the active take. The recorder advances 30 samples per simulated second. Software rendering can make wall-clock capture slower. For the separate free-camera viewer with the full HUD run `python gen_scene.py runs`.
+
+| Control | Keys |
+| --- | --- |
+| Left arm, joint pairs 1–6 | Q/A · W/S · E/D · R/F · T/B · Z/X |
+| Right arm, joint pairs 1–6 | U/J · I/K · O/L · P/; · [/' · N/M |
+| Select base, move, rotate, return to origin | 0 · 8/2/4/6 · 7/9 · 5 |
+| Toggle drawer, close drawer, toggle grasp assist | Y · H · G |
+
+Train on one or more explicit `runs/human-*.npz` paths. Reserve separate episodes for evaluation. Use the same task and similar timing. The policy starts from home and uses the reference duration. It runs without grasp assistance. Record unassisted examples for comparable results.
+
+## What the numbers mean
+
+- Each NPZ stores simulation time, full qpos, 19 measured joint positions and commands in actuator order, names, assist flags, source, sampling rate and scene XML fingerprint. Back up `runs/` separately. It is ignored by Git.
+- Replay reconstructs each pose and renders RGB uint8 arrays shaped [frames, 3, 240, 320, 3] in top, left wrist, right wrist order. Budget about 20 MiB per simulated second.
+- The baseline fits ridge regression on current joint positions and 48 radial basis functions of normalized time. OpenVINO saves FP16-compressed weights and requests FP32 inference. The controller reads its own simulated state each step. Camera pixels are for review and future vision training.
+- Arm RMSE aggregates twelve revolute joints. Drawer RMSE measures displacement in millimeters. Median call time excludes the first inference and includes Python dispatch. The sample uses its training episode as reference, so it measures reproduction only.
+- Next experiment: disable direct drawer control and grasp assist, record human attempts, and evaluate on unseen object placements. Report drawer opening, stable lift, successful release and task completion separately. LeRobot export, visual ACT training, INT8 calibration and physical hardware validation remain open.
+
+## Original design notes
 
 ## The Vision and Core Idea
 
-When approaching this challenge, I wanted to avoid the common pitfall of simply dropping a robot arm into an empty, frictionless void. Real-world robotics requires dealing with articulated environments, diverse object geometries, and strict spatial constraints. 
+When approaching this challenge, I wanted to avoid the common pitfall of simply dropping a robot arm into an empty, frictionless void. Real-world robotics requires dealing with articulated environments, diverse object geometries, and strict spatial constraints.
 
 My core idea was to build a meaningful, physically accurate task environment: a dual-arm workstation facing a dining table equipped with a sliding drawer. The drawer contains everyday objects (a dinner plate and a fork), while an inverted coffee mug sits on the table surface. This setup is not just for visual appeal; it is specifically designed to test complex manipulation skills. The arms must navigate around the table, interact with the articulated drawer joint, and handle objects with varying centers of mass and grasp profiles.
-
-## System Architecture and File Structure
-
-The project is structured to separate raw 3D assets from the simulation logic, ensuring the repository remains clean and the scene generation is fully reproducible.
-
-```text
-├── Assets/
-│   ├── Sim/assets/          # Official SO-101 STL meshes (robot kinematics)
-│   └── 3D-Model/            # Household OBJ models (mug, plate, fork)
-├── generate_scene.py        # Core Python script for dynamic XML generation and viewer launch
-├── requirements.txt         # Python dependencies
-└── README.md                # Project documentation
-```
-
-Install the required Python dependencies:
-pip install -r requirements.txt
-
-Prepare your 3D Assets:
-Place your downloaded assets into the correct directories to keep the repository lightweight:
-Place the official SO-101 STL files into Assets/Sim/assets/.
-Place your household .obj models (mug, plate, fork) into Assets/3D-Model/.
-
-Generate the scene and launch the viewer:
-python gen_scene.py
-This command will dynamically generate the MuJoCo XML environment and immediately open the interactive viewer.
 
 Technical Implementation Details
 Dynamic Scene Generation
@@ -50,11 +82,6 @@ Inverted and Floating Objects: The coffee mug would frequently spawn upside down
 Slow Iteration Cycles: Hardcoding the XML meant that testing a new table dimension took several minutes of manual coordinate recalculation. Pivoting entirely to the programmatic Python generation approach reduced iteration time from minutes to milliseconds.
 
 
-The Roadmap
-Phase 1 established a stable, interactive physical environment. The upcoming phases will transition this project from a manual simulation to a fully autonomous, optimized AI pipeline.
-Phase 2: Dynamic Grasping and Physics. I will transition the static drawer objects into dynamic bodies by adding free joints. This will allow the SO-101 grippers to physically interact with, grasp, and manipulate the objects using MuJoCo's contact physics.
-Phase 3: LeRobot Data Collection. I will integrate the Hugging Face LeRobot framework to record teleoperation demonstration data, generating a high-quality dataset of the system navigating to the table, opening the drawer, and retrieving the mug.
-Phase 4: OpenVINO Optimization on Intel Core Ultra. The ultimate goal of this project. I will train a lightweight Vision-Language-Action (VLA) model on the collected data and deploy the inference pipeline using Intel OpenVINO, specifically targeting the heterogeneous compute architecture of the Intel Core Ultra processor to maximize throughput and minimize latency.
 Acknowledgments
 TheRobotStudio for the open-source SO-ARM100 / SO-101 robot assets and kinematic definitions.
 Hugging Face for the LeRobot framework, which provides the standard for robotic data collection and formatting.
