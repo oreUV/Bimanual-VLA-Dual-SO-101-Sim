@@ -146,7 +146,7 @@ class View:
 
     def move(self, action, dx, dy):
         if not self.index:
-            mj.mjv_moveCamera(self.m, action, dx, dy, self.scene, self.cam)
+            mj.mjv_moveCamera(self.m, action, dx, dy, self.cam)
             self.cam.distance = max(0.18, min(4, self.cam.distance))
 
     def draw(self, rect):

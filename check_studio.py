@@ -35,6 +35,20 @@ def smoke():
                     app.loop(2)
                     assert app.view.index == i
                 click("cam0")
+                cam = app.view.cam
+                azimuth = cam.azimuth
+                app.drag = (250, 200, glfw.MOUSE_BUTTON_LEFT)
+                app.motion(win, 290, 210)
+                assert cam.azimuth != azimuth
+                target = cam.lookat.copy()
+                app.drag = (250, 200, glfw.MOUSE_BUTTON_RIGHT)
+                app.motion(win, 260, 220)
+                assert not np.allclose(cam.lookat, target)
+                app.drag = None
+                distance = cam.distance
+                app.scroll(win, 0, 1)
+                assert cam.distance < distance
+                app.loop(2)
                 click("pause")
                 t = app.lab.d.time
                 app.update(0.1)

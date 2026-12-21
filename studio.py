@@ -172,7 +172,7 @@ class Studio:
         self.drag = x, y, button
 
     def scroll(self, win, dx, dy):
-        self.view.move(mj.mjtMouse.mjMOUSE_ZOOM, 0, -dy * 0.065)
+        self.view.move(mj.mjtMouse.mjMOUSE_ZOOM, 0, dy * 0.065)
 
     def update(self, elapsed):
         if self.paused:
