@@ -11,7 +11,7 @@ import numpy as np
 from PIL import Image
 
 from lab import FPS, ROOT, DualArmSceneGenerator, Lab, setup
-from pickup import Pickup
+from stow import Pickup, configure
 from studio_render import View
 from studio_ui import UI
 
@@ -20,8 +20,10 @@ class Studio:
     def __init__(self, window, folder, full=False):
         self.win = window
         self.folder = folder
-        self.lab = Lab(folder)
-        self.view = View(self.lab, full)
+        self.root = folder
+        self.full = full
+        self.task_mode = None
+        self.load_scene(True)
         self.ui = UI()
         self.ui.layout(*glfw.get_framebuffer_size(window))
         self.paused = False
@@ -39,6 +41,21 @@ class Studio:
         glfw.set_cursor_pos_callback(window, self.motion)
         glfw.set_scroll_callback(window, self.scroll)
         glfw.set_window_focus_callback(window, self.focus)
+
+    def load_scene(self, task):
+        if self.task_mode == task:
+            return
+        if task:
+            tree = configure(DualArmSceneGenerator(str(self.root)).build_scene_tree())
+            tree.write(self.root / "stow.xml", encoding="utf-8")
+            lab = Lab(self.root, "stow.xml")
+        else:
+            lab = Lab(self.root)
+        if self.task_mode is not None:
+            self.view.context.free()
+        self.lab = lab
+        self.view = View(lab, self.full)
+        self.task_mode = task
 
     def focus(self, win, focused):
         if not focused:
@@ -69,12 +86,17 @@ class Studio:
             self.debt = 0
             self.paused = False
             self.notice_end = 0
+            self.load_scene(True)
             self.view.select(0)
             self.pickup = Pickup(self.lab)
+            self.view.cam.elevation = -42
+            self.view.cam.azimuth = -78
             return
         if self.pickup:
             if cmd in ("record", "reset"):
                 self.pickup = None
+                self.load_scene(False)
+                s = self.lab.sim
                 self.paused = False
                 s.assist_on = True
             elif cmd == "pause" and self.pickup.done:
@@ -291,7 +313,7 @@ def launch(folder, frames=0, snapshot=None, full=False):
         mode = glfw.get_video_mode(glfw.get_primary_monitor())
         w, h = min(1280, mode.size.width - 64), min(800, mode.size.height - 110)
         window = glfw.create_window(
-            max(840, w), max(590, h), "SO-101 Studio  /  2.1", None, None
+            max(840, w), max(590, h), "SO-101 Studio  /  2.2", None, None
         )
         if not window:
             raise RuntimeError(

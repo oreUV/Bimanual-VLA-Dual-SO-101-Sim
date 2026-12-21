@@ -49,8 +49,8 @@ def setup(root):
 
 
 class Lab:
-    def __init__(self, root):
-        xml = root / "dual_so101_phase1.xml"
+    def __init__(self, root, scene_file="dual_so101_phase1.xml"):
+        xml = root / scene_file
         self.digest = hashlib.sha256(xml.read_bytes()).hexdigest()
         self.sim = TeleopRunner(str(xml), use_hud=False)
         self.m, self.d = self.sim.model, self.sim.data

@@ -50,9 +50,9 @@ def smoke():
                 assert cam.distance < distance
                 app.loop(2)
                 click("pickup")
-                for _ in range(300):
+                for _ in range(510):
                     app.update(1 / 30)
-                assert app.paused and app.pickup.held >= 2 and app.pickup.bilateral()
+                assert app.paused and app.pickup.success
                 assert not app.lab.sim.assist_on
                 press(glfw.KEY_F6)
                 assert not app.paused and app.lab.d.time == 0
@@ -82,7 +82,7 @@ def smoke():
                 press(glfw.KEY_BACKSPACE)
                 assert not app.recording and len(list(app.folder.iterdir())) == 1
                 print(
-                    "PASS: cameras, pause, base switch, reset, recording, both arms, drawer, discard"
+                    "PASS: handle grasp, passive drawer, upright placement, cameras, pause, base switch, reset, recording, both arms, drawer, discard"
                 )
         finally:
             app.view.context.free()

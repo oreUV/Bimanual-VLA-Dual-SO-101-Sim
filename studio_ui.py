@@ -130,7 +130,7 @@ class UI:
                 TEAL if selected else CARD,
             )
             x += 88
-        p.button(x + 4, 13, 110, 34, "Pick cup  F6", "pickup", BG, ORANGE)
+        p.button(x + 4, 13, 110, 34, "Stow mug F6", "pickup", BG, ORANGE)
         if self.w - x > 400:
             p.text(self.w - 205, 30, f"{app.fps:.0f} FPS", 13, MUTED, True, "rm")
         p.button(self.w - 185, 13, 76, 34, "Play" if app.paused else "Pause", "pause")

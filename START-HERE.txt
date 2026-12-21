@@ -1,4 +1,4 @@
-SO-101 STUDIO 2.0  |  Windows 10/11 x64
+SO-101 STUDIO 2.2  |  Windows 10/11 x64
 =======================================
 
 Choose Extract All into a short, writable path such as Documents\Robots.
@@ -6,6 +6,9 @@ Open SO101-Studio, then double-click START.bat. Give the first launch a
 few seconds. Keep the runtime and runs folders beside the launcher.
 The portable Studio uses its own Python and requires no pip installation.
 The smaller source ZIP needs 64-bit Python 3.12 and internet access.
+
+Studio starts the handle-to-drawer demo automatically. F6 replays it.
+C returns to the manual scene. Enter switches to manual recording.
 
 Orbit with the left mouse button. Pan with the right. Scroll to zoom.
 F1 resets the orbit camera, F2 shows the top camera, F3/F4 select the
