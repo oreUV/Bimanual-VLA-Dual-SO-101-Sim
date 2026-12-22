@@ -1,4 +1,4 @@
-SO-101 STUDIO 2.3  |  Windows 10/11 x64
+SO-101 STUDIO 3.0  |  Windows 10/11 x64
 =======================================
 
 Choose Extract All into a short, writable path such as Documents\Robots.
@@ -7,7 +7,11 @@ few seconds. Keep the runtime and runs folders beside the launcher.
 The portable Studio uses its own Python and requires no pip installation.
 The smaller source ZIP needs 64-bit Python 3.12 and internet access.
 
-Studio starts the handle-to-drawer demo automatically. F6 replays it.
+Studio starts the handle-to-drawer demo automatically. F6 randomizes the mug.
+F7 toggles wrist feeds. F8 toggles the moving camera. F9 replays a
+finished run. F10 switches the learned controller on or off and restarts.
+Press / and type "stow mug and leave drawer open", then press Enter.
+The default planner closes the drawer after placement.
 C returns to the manual scene. Enter switches to manual recording.
 
 Orbit with the left mouse button. Pan with the right. Scroll to zoom.

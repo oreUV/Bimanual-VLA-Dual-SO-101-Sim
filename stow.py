@@ -5,9 +5,14 @@ import xml.etree.ElementTree as ET
 import mujoco as mj
 import numpy as np
 
+from perception import ORIGIN, localize, solve_base
+
 
 def configure(tree):
     world = tree.find("worldbody")
+    ET.SubElement(world, "camera", name="survey", pos="0 -.42 1.13", fovy="44")
+    top = world.find("body[@name='drawer_unit']/geom[@pos='0 0 0.61']")
+    top.attrib.update(pos="0 0 .620", size=".19 .19 .01")
     for name in ["prop_cutlery", "prop_fork"]:
         world.remove(world.find(f"body[@name='{name}']"))
     # Side plate on the left, leaving the right bay clear for the mug.
@@ -119,7 +124,8 @@ def configure(tree):
 
 
 class Pickup:
-    def __init__(self, lab):
+    def __init__(self, lab, offset=(0, 0), camera=None, close=True):
+        self.close = close
         self.lab = lab
         lab.reset()
         lab.sim.assist_on = False
@@ -143,9 +149,16 @@ class Pickup:
         home = lab.d.ctrl.copy()
         # Start both mobile bases clear of the front of the cabinet.
         for k in [14, 17]:
-            home[k] = 0.12
-            lab.d.qpos[lab.indices[k]] = 0.12
+            home[k] = 0.22 if k == 17 else 0.12
+            lab.d.qpos[lab.indices[k]] = home[k]
+        lab.d.joint("joint_coffee_mug").qpos[:2] = ORIGIN + offset
         mj.mj_forward(lab.m, lab.d)
+        self.initial = self.mug.xpos[:2].copy()
+        self.image = camera(lab) if camera else None
+        self.detected = localize(self.image) if camera else self.initial
+        correction = solve_base(lab, self.detected - ORIGIN)
+        self.max_open = 0.0
+        self.closed_by_arm = False
         self.points = [(0, home, "Ready")]
 
         # Right tuple: shoulder, elbow, base x/y, jaw opening. Counter-rotate
@@ -162,7 +175,7 @@ class Pickup:
                 v[13:15] = x, y
             self.points.append((t, v, label))
 
-        add(1.4, "Align", (0, 0, 0, 0.16, 0.28), (0, 0.09, -0.43))
+        add(1.4, "Align", (0, 0, 0, 0.22, 0.28), (0, 0.09, -0.43))
         add(2.5, "Reach", (0.55, -0.55, -0.096, 0.14, 0.28))
         add(3.7, "Handle", (0.55, -0.55, -0.096, 0.068, 0.28))
         add(4.3, "Grip", (0.55, -0.55, -0.096, 0.068, 0.005))
@@ -181,9 +194,22 @@ class Pickup:
             10.2, "Transfer", (0.15, -0.48, -0.096, 0.29, 0.005), left=(0, 0.275, -0.43)
         )
         add(12.6, "Lower", (1.54, -1.54, -0.096, 0.345, 0.005))
-        add(13.2, "Release", (1.54, -1.54, -0.096, 0.345, 0.32))
-        add(14.6, "Withdraw", (1.54, -1.54, -0.096, 0.46, 0.32))
-        add(16, "Check")
+        add(13.2, "Release", (1.54, -1.54, -0.096, 0.345, 0.16))
+        add(14.6, "Withdraw", (1.54, -1.54, -0.096, 0.46, 0.16))
+        add(17, "Check")
+        add(18.4, "Clear drawer", (0, 0, 0, 0.41, 0.28), left=(0.145, 0.33, 0))
+        add(20.8, "Close drawer", left=(0.145, 0.077, 0))
+        add(21.4, "Release pull", left=(0.145, 0.14, 0))
+        add(23.4, "Return home")
+        self.points[-1] = (23.4, home, "Return home")
+        add(24, "Verify")
+        self.placed = False
+
+        for t, v, _ in self.points:
+            if 2.5 <= t <= 8.6:
+                v[16:18] += correction
+            elif 8.6 < t < 10.2:
+                v[16:18] += correction * (10.2 - t) / 1.6
 
     def step(self):
         m, d = self.lab.m, self.lab.d
@@ -193,7 +219,10 @@ class Pickup:
                 d.ctrl[:] = a + (b - a) * u * u * (3 - 2 * u)
                 self.status = label
                 break
+        if getattr(self, "policy", None) is not None:
+            self.policy.apply(self)
         mj.mj_step(m, d)
+        self.max_open = max(self.max_open, self.slide.qpos[0])
         if d.time < 4.3:
             return
         pads = set()
@@ -210,6 +239,8 @@ class Pickup:
                 and self.slide.qpos[0] > 0.04
             ):
                 self.pulled = True
+                if d.time > 19 and self.slide.qvel[0] < -0.005:
+                    self.closed_by_arm = True
             if (
                 self.cup in (a, b)
                 and m.geom_bodyid[b if a == self.cup else a] == self.drawer.id
@@ -220,7 +251,7 @@ class Pickup:
         if d.time >= 5.8 and self.peak_lift < 0.05:
             self.done = True
             self.status = "Missed grasp - F6 to retry"
-        elif d.time >= 8.6 and (not self.pulled or self.slide.qpos[0] < 0.12):
+        elif 8.6 <= d.time <= 16 and (not self.pulled or self.slide.qpos[0] < 0.12):
             self.done = True
             self.status = "Drawer blocked - F6 to retry"
         elif d.time >= 14.6:
@@ -235,11 +266,17 @@ class Pickup:
                 and np.linalg.norm(d.joint("joint_coffee_mug").qvel[:3]) < 0.015
             )
             self.settled = self.settled + m.opt.timestep if stable else 0.0
-            if d.time >= 16:
+            if d.time >= 17 and not self.placed:
+                self.placed = self.settled >= 1
+                if self.placed and not self.close:
+                    self.done = self.success = True
+                    self.status = "Stowed upright"
+                if not self.placed:
+                    self.done = True
+                    self.status = "Placement missed"
+            if d.time >= 24:
                 self.done = True
-                self.success = self.settled >= 1
-                self.status = (
-                    "Mug stowed upright"
-                    if self.success
-                    else "Placement missed - F6 to retry"
+                self.success = (
+                    stable and self.slide.qpos[0] < 0.01 and self.closed_by_arm
                 )
+                self.status = "Complete" if self.success else "Close failed"

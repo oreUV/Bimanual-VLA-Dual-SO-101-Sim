@@ -1,18 +1,53 @@
-# Dual SO-101 • Bimanual imitation lab
+# Dual SO-101 Studio 3.0
 
-Record two simulated SO-101 arms, reconstruct synchronized camera views, and compare a learned controller against a reference trajectory on an Intel CPU.
+[Windows download and demo](https://github.com/oreUV/Bimanual-VLA-Dual-SO-101-Sim/releases/tag/v3.0.0) · [Results](docs/benchmarks) · [Controls](START-HERE.txt)
 
-**Start with the [motion review](docs/motion-review.html).** Download the HTML file and open it locally. Choose a joint, scrub the video, and compare measured positions with the policy rollout. The five-second example moves both arms and operates a separately actuated drawer. It tests the software pipeline. This baseline does not train the scripted drawer sequence.
+Extract the Windows x64 ZIP and run **START.bat**. The orange arm grips a mug by its handle while the teal arm pulls open a passive drawer. The orange arm lowers the mug beside the plate. Once the mug settles, the teal arm pushes the drawer shut and both arms return home. No manual demonstrations are required.
 
-## Studio 2.3 • Handle to drawer
+![Handle transfer and live wrist views](docs/studio.png)
 
-At launch the orange right arm grips the mug by its handle. The teal left arm pulls the drawer open while the right holds the mug, then the right lowers the mug into the drawer and releases it. F6 repeats the sequence. Space pauses it. C returns to the original manual scene and Enter starts a manual recording.
+| Key | Action |
+| --- | --- |
+| F6 | Start again with a new mug position |
+| F7 | Toggle two wrist feeds at 4 Hz |
+| F8 | Follow the transfer with a moving camera |
+| F9 | Replay the last finished attempt |
+| F10 | Switch between the default planner and learned controller and restart |
+| / | Type “stow mug and leave drawer open” or “put the cup in the drawer and close it” and press Enter |
+| Space / C | Pause or resume / return to manual mode |
 
-The timed trajectory assumes the supplied scene. Studio generates a separate stow.xml with a 14 cm side plate, a centered two-post pull, a smaller drawer front, a mug with a separately collidable handle, and high-friction fingertip pads. The mug shell uses a cylindrical collision proxy. The drawer motor has zero gain. No attachment or magnetic assist is used. Success requires a handle lift over 5 cm, a left-hand pull, and at least one second of stable upright support inside the drawer after release.
+The instruction parser accepts a limited local grammar. The calibrated overhead camera estimates the orange rim position with the handle facing a fixed direction. Planar inverse kinematics shifts the right mobile base. A timed path, fitted contact pads and cylindrical mug proxy handle the grasp. There is no magnetic attachment or powered drawer in this scene. Studio allows one reset to the centered planner on failure. The cutlery on the table is decorative.
+
+## Autonomous experiment
+
+The planner completed 100/100 simulated runs with randomized mug centers across an 80 × 68 mm area. Mean localization error was 1.02 mm. Seeds 0–79 trained an ACT-style conditional transformer. It predicts 12-frame corrections for two base axes over an averaged 19-axis trajectory, using the measured state, phase and detected mug position. The held-out tests below reused the first camera scan from each of seeds 80–99 and ran the physics again without retries.
+
+| Controller | Completed | Median CPU call | Base error |
+| --- | ---: | ---: | ---: |
+| Portable NumPy | 20/20 | — | — |
+| OpenVINO FP32 | 20/20 | 0.115 ms | 0.032 mm |
+| OpenVINO FP16 weights | 20/20 | 0.112 ms | 0.032 mm |
+| OpenVINO INT8 experimental | 3/20 | 0.138 ms | 3.727 mm |
+
+FP16 uses compressed weights with FP32 inference requested. Timing covers one inference call on the cloud CPU. Error is mean absolute prediction error on held-out base commands. INT8 is excluded from Studio controls. This experiment covers one simulated task with a fixed drawer and mug orientation. Real hardware, GPU and NPU performance remain untested.
+
+### Reproduce with Python 3.12
+
+With the system dependencies below installed, use a fresh environment in the repository root.
+
+```bash
+python -m pip install -r requirements-auto.txt
+python lab.py setup
+python automate.py
+```
+
+The runner generates 100 trials in a new runs/auto directory, trains and exports to runs/act, then evaluates all four variants. Keep Studio closed during generation because both write runs/stow.xml. The bundled Studio models stay in models/. To use the downloaded data, extract auto/ into runs/ and run python learn.py followed by python learned.py --variant portable.
+
+The data ZIP includes raw NPZ episodes with the initial survey image and a separate LeRobot dataset of state, action and detected XY at 30 Hz. To regenerate the latter, use a separate environment with lerobot[dataset]==0.7.1 and run python export_dataset.py with runs/lerobot absent. The exporter reopens the dataset and checks frame count and action shape.
 
 ## Studio controls
 
-![Single-window desktop simulator](docs/studio.png)
+[View the separate five-second baseline experiment](docs/motion-review.html)
 
 **Windows x64 portable edition** — extract the entire ZIP and open `START.bat`. The bundled interpreter runs only the simulator and capture tools. Use `LAB.bat` for the optional training environment. See [START-HERE.txt](START-HERE.txt) for controls and troubleshooting.
 

@@ -1,0 +1,4 @@
+-r requirements-lab.txt
+torch==2.16.0
+nncf==3.5.0
+openvino==2026.5.1

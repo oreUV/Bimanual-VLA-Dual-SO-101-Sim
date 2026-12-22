@@ -55,7 +55,57 @@ def display_model(original):
     return m
 
 
+def furnish(tree):
+    import xml.etree.ElementTree as ET
+
+    asset = tree.find("asset")
+    ET.SubElement(
+        asset,
+        "texture",
+        name="oak",
+        type="2d",
+        builtin="flat",
+        width="512",
+        height="512",
+    )
+    ET.SubElement(
+        asset, "material", name="veneer", texture="oak", specular=".14", shininess=".35"
+    )
+    top = tree.find(".//geom[@name='table_top']")
+    top.attrib.pop("rgba", None)
+    top.set("material", "veneer")
+    world = tree.find("worldbody")
+    for name, x in [("fork", -0.46), ("cutlery", -0.34)]:
+        ET.SubElement(
+            world,
+            "geom",
+            type="mesh",
+            mesh="mesh_" + name,
+            pos=f"{x} -.09 .449",
+            contype="0",
+            conaffinity="0",
+            rgba=".73 .76 .79 1",
+        )
+
+
 def palette(model):
+    if model.ntex and mj.mj_name2id(model, mj.mjtObj.mjOBJ_TEXTURE, "oak") >= 0:
+        tex = model.texture("oak")
+        y, x = np.indices((512, 512))
+        rng = np.random.default_rng(45)
+        grain = y + 0.9 * np.sin(x * 0.024 + y * 0.05) + 1.7 * np.sin(x * 0.012)
+        tone = (
+            1
+            + 0.025 * np.sin(grain * 1.9)
+            + rng.normal(0, 0.03, x.shape)
+            + rng.normal(0, 0.04, 512)[grain.astype(int) % 512]
+        )
+        tone[y % 64 == 0] *= 0.78
+        start = int(model.tex_adr[tex.id])
+        model.tex_data[start : start + 512 * 512 * 3] = (
+            (tone[..., None] * [161, 125, 99]).astype("uint8").ravel()
+        )
+
     model.vis.headlight.ambient[:] = (0.41, 0.43, 0.47)
     model.vis.headlight.diffuse[:] = (0.54, 0.53, 0.51)
     model.vis.headlight.specular[:] = (0.24, 0.24, 0.24)
@@ -68,6 +118,8 @@ def palette(model):
         body = model.body(geom.bodyid[0]).name
         name = geom.name
         color = None
+        if name == "table_top" and geom.matid[0] >= 0:
+            continue
         if geom.matid[0] >= 0:
             part = model.mesh(geom.dataid[0]).name
             motor = part.startswith(
@@ -160,6 +212,27 @@ class View:
             mj.mjv_moveCamera(self.m, action, dx, dy, self.cam)
             self.cam.distance = max(0.18, min(4, self.cam.distance))
 
+    def camera_rgb(self, name, size=320):
+        camera = mj.MjvCamera()
+        camera.type = mj.mjtCamera.mjCAMERA_FIXED
+        camera.fixedcamid = self.m.camera(name).id
+        mj.mjv_updateScene(
+            self.m,
+            self.lab.d,
+            self.options,
+            None,
+            camera,
+            mj.mjtCatBit.mjCAT_ALL,
+            self.scene,
+        )
+        self.scene.flags[mj.mjtRndFlag.mjRND_SHADOW] = 0
+        self.scene.flags[mj.mjtRndFlag.mjRND_REFLECTION] = 0
+        rect = mj.MjrRect(0, 0, size, size)
+        mj.mjr_render(rect, self.scene, self.context)
+        pixels = np.empty((size, size, 3), np.uint8)
+        mj.mjr_readPixels(pixels, None, rect, self.context)
+        return pixels[::-1].copy()
+
     def draw(self, rect):
         mj.mjv_updateScene(
             self.m,
@@ -208,21 +281,6 @@ class View:
                     (0, i * 0.3, 0.001),
                     (0.155, 0.196, 0.242, 1),
                 )
-        # Fine 10 cm scale on the work surface.
-        for i in range(-5, 6):
-            add(
-                box,
-                (0.00046, 0.49, 0.00005),
-                (i * 0.1, 0.25, 0.44015),
-                (0.40, 0.45, 0.51, 1),
-            )
-        for i in range(-2, 8):
-            add(
-                box,
-                (0.59, 0.00046, 0.00005),
-                (0, i * 0.1, 0.44015),
-                (0.40, 0.45, 0.51, 1),
-            )
         d = self.lab.d
         for side, color in [
             ("left", (0.1, 0.82, 0.74, 1)),

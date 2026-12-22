@@ -10,7 +10,9 @@ import mujoco as mj
 import numpy as np
 from PIL import Image
 
+from commands import parse
 from lab import FPS, ROOT, DualArmSceneGenerator, Lab, setup
+from perception import RANGE
 from stow import Pickup, configure
 from studio_render import View
 from studio_ui import UI
@@ -36,6 +38,17 @@ class Studio:
         self.debt = 0
         self.pickup = None
 
+        self.command = None
+        self.agent = None
+        self.close_drawer = True
+        self.rng = np.random.default_rng()
+        self.playhead = None
+        self.trace = []
+        self.cinematic = False
+        self.feeds = False
+        self.thumbs = []
+        self.feed_due = 0
+        glfw.set_char_callback(window, self.enter_command)
         glfw.set_key_callback(window, self.key)
         glfw.set_mouse_button_callback(window, self.click)
         glfw.set_cursor_pos_callback(window, self.motion)
@@ -47,6 +60,9 @@ class Studio:
             return
         if task:
             tree = configure(DualArmSceneGenerator(str(self.root)).build_scene_tree())
+            from studio_render import furnish
+
+            furnish(tree)
             tree.write(self.root / "stow.xml", encoding="utf-8")
             lab = Lab(self.root, "stow.xml")
         else:
@@ -75,9 +91,88 @@ class Studio:
             self.lab.rows.clear()
         self.recording = False
 
+    def enter_command(self, win, code):
+        if self.command is not None and 32 <= code < 127 and code != 47:
+            self.command = (self.command + chr(code))[:96]
+            self.ui.next = 0
+
+    def submit(self):
+        text = self.command
+        self.command = None
+        self.paused = self.was_paused
+        try:
+            intent = parse(text)
+        except ValueError as exc:
+            self.tell(str(exc))
+            return
+        if intent in ("open", "close", "repeat"):
+            if intent != "repeat":
+                self.close_drawer = intent == "close"
+            self.action("pickup")
+        elif intent == "replay":
+            self.action("replay")
+        elif intent in ("manual", "reset", "stop"):
+            self.action("reset")
+        else:
+            self.paused = intent == "pause"
+
+    def begin(self, offset, retry=False):
+        self.debt = 0
+        self.retry = retry
+        self.trace = []
+        self.playhead = None
+        self.pickup = Pickup(
+            self.lab,
+            offset,
+            lambda lab: self.view.camera_rgb("survey"),
+            self.close_drawer,
+        )
+        if self.agent is not None and not retry:
+            self.agent.reset()
+            self.pickup.policy = self.agent
+        self.view.cam.elevation = -42
+        self.view.cam.azimuth = -78
+        self.paused = False
+
     def action(self, cmd):
         self.ui.next = 0
         s = self.lab.sim
+        if cmd == "prompt":
+            if self.command is None:
+                self.was_paused = self.paused
+                self.paused = True
+                self.held.clear()
+                self.command = ""
+            return
+        if cmd == "replay":
+            if self.pickup and self.pickup.done and self.trace:
+                self.playhead = 0.0
+                self.paused = False
+            else:
+                self.tell("Finish a run before replay")
+            return
+        if cmd == "feeds":
+            self.feeds = not self.feeds
+            self.feed_due = 0
+            return
+        if cmd == "cinema":
+            self.cinematic = not self.cinematic
+            self.view.select(0)
+            return
+        if cmd == "policy":
+            if self.recording:
+                return
+            if self.agent is None:
+                try:
+                    from learned import Learned
+
+                    self.agent = Learned(ROOT / "models")
+                except (ImportError, RuntimeError, OSError):
+                    self.tell("Cannot load controller. Check models folder.")
+                    return
+            else:
+                self.agent = None
+            cmd = "pickup"
         if cmd == "pickup":
             if self.recording:
                 self.tell("Save or discard the current take first")
@@ -88,18 +183,21 @@ class Studio:
             self.notice_end = 0
             self.load_scene(True)
             self.view.select(0)
-            self.pickup = Pickup(self.lab)
-            self.view.cam.elevation = -42
-            self.view.cam.azimuth = -78
+            try:
+                self.begin(self.rng.uniform(-RANGE, RANGE))
+            except ValueError:
+                self.begin(np.zeros(2), True)
+                self.tell("Scan failed - reset to center")
             return
         if self.pickup:
             if cmd in ("record", "reset"):
                 self.pickup = None
+                self.playhead = None
                 self.load_scene(False)
                 s = self.lab.sim
                 self.paused = False
                 s.assist_on = True
-            elif cmd == "pause" and self.pickup.done:
+            elif cmd == "pause" and self.pickup.done and self.playhead is None:
                 self.action("pickup")
                 return
             elif not cmd.startswith("cam") and cmd not in ("shadow", "pause"):
@@ -147,6 +245,16 @@ class Studio:
             return
         if event != glfw.PRESS:
             return
+        if self.command is not None:
+            if key == glfw.KEY_ESCAPE:
+                self.command = None
+                self.paused = self.was_paused
+            elif key == glfw.KEY_BACKSPACE:
+                self.command = self.command[:-1]
+            elif key == glfw.KEY_ENTER:
+                self.submit()
+            self.ui.next = 0
+            return
         if key == glfw.KEY_ESCAPE:
             glfw.set_window_should_close(win, True)
             return
@@ -157,6 +265,11 @@ class Studio:
             self.action("cam" + str(key - glfw.KEY_F1))
             return
         commands = {
+            glfw.KEY_SLASH: "prompt",
+            glfw.KEY_F7: "feeds",
+            glfw.KEY_F8: "cinema",
+            glfw.KEY_F9: "replay",
+            glfw.KEY_F10: "policy",
             glfw.KEY_F6: "pickup",
             glfw.KEY_ENTER: "record",
             glfw.KEY_KP_ENTER: "record",
@@ -231,11 +344,28 @@ class Studio:
                 self.held[key] = now + 0.06
         self.debt = min(0.1, self.debt + elapsed)
         if self.pickup:
+            if self.playhead is not None:
+                self.playhead += elapsed * 30
+                i = min(int(self.playhead), len(self.trace) - 1)
+                self.lab.d.time, self.lab.d.qpos[:], self.pickup.status = self.trace[i]
+                mj.mj_forward(self.lab.m, self.lab.d)
+                if i == len(self.trace) - 1:
+                    self.paused = True
+                    self.playhead = None
+                return
             dt = self.lab.m.opt.timestep
             while self.debt >= dt:
                 self.pickup.step()
                 self.debt -= dt
+                if self.lab.d.time * 30 >= len(self.trace) or self.pickup.done:
+                    self.trace.append(
+                        (self.lab.d.time, self.lab.d.qpos.copy(), self.pickup.status)
+                    )
                 if self.pickup.done:
+                    if not self.pickup.success and not self.retry:
+                        self.begin(np.zeros(2), True)
+                        self.tell("Retrying from reset with the planner")
+                        break
                     self.paused = True
                     self.ui.next = 0
                     break
@@ -260,6 +390,26 @@ class Studio:
                 if not np.isfinite(self.lab.d.qpos).all():
                     raise RuntimeError("Non-finite simulation state")
 
+    def render(self, w, h, start):
+        if self.pickup and self.cinematic and not self.view.index:
+            t = self.lab.d.time
+            self.view.cam.azimuth = -74 - 19 * np.sin(0.28 * t)
+            self.view.cam.elevation = -36 - 18 * np.exp(-(((t - 13) / 4) ** 2))
+            self.view.cam.distance = 1.05 - 0.20 * np.sin(np.pi * t / 24) ** 2
+            self.view.cam.lookat[:] = (
+                0,
+                -0.22 - 0.11 * np.exp(-(((t - 4) / 3) ** 2)),
+                0.59,
+            )
+        if self.pickup and self.feeds and start >= self.feed_due:
+            self.thumbs = [
+                self.view.camera_rgb(n, 144)
+                for n in ("left_wrist_cam", "right_wrist_cam")
+            ]
+            self.feed_due = start + 0.25
+        self.view.draw(self.ui.layout(w, h))
+        self.ui.draw(self)
+
     def loop(self, frames=0, snapshot=None):
         frames_done = 0
         begin = mark = prev = time.perf_counter()
@@ -274,8 +424,7 @@ class Studio:
             start = time.perf_counter()
             self.update(start - prev)
             prev = start
-            self.view.draw(self.ui.layout(w, h))
-            self.ui.draw(self)
+            self.render(w, h, start)
             frames_done += 1
             if snapshot and frames_done == frames:
                 rgb = np.empty((h, w, 3), np.uint8)
@@ -313,7 +462,7 @@ def launch(folder, frames=0, snapshot=None, full=False):
         mode = glfw.get_video_mode(glfw.get_primary_monitor())
         w, h = min(1280, mode.size.width - 64), min(800, mode.size.height - 110)
         window = glfw.create_window(
-            max(840, w), max(590, h), "SO-101 Studio  /  2.3", None, None
+            max(840, w), max(590, h), "SO-101 Studio  /  3.0", None, None
         )
         if not window:
             raise RuntimeError(

@@ -50,13 +50,26 @@ def smoke():
                 assert cam.distance < distance
                 app.loop(2)
                 click("pickup")
-                for _ in range(510):
+                for _ in range(750):
                     app.update(1 / 30)
                 assert app.paused and app.pickup.success
+                assert not app.retry
+                press(glfw.KEY_F9)
+                app.update(0.03)
+                assert app.playhead is not None
+                press(glfw.KEY_F7)
+                press(glfw.KEY_F8)
+                press(glfw.KEY_F10)
+                app.loop(2)
+                assert app.agent and len(app.thumbs) == 2
+                for _ in range(750):
+                    app.update(1 / 30)
+                assert app.pickup.success and not app.retry
                 assert not app.lab.sim.assist_on
                 press(glfw.KEY_F6)
                 assert not app.paused and app.lab.d.time == 0
                 click("reset")
+                app.loop(2)
                 click("pause")
                 t = app.lab.d.time
                 app.update(0.1)

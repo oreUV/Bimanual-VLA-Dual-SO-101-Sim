@@ -92,9 +92,8 @@ class UI:
             self.w, self.h = w, h
             self.next = 0
         self.sidebar = 304 if w >= 1100 else 272
-        self.top = 60
-        self.bottom = 40
-        return mj.MjrRect(0, self.bottom, w - self.sidebar, h - self.top - self.bottom)
+        self.top = 92
+        return mj.MjrRect(0, 0, w - self.sidebar, h - self.top)
 
     def draw(self, app):
         now = time.monotonic()
@@ -102,10 +101,12 @@ class UI:
             self.panels.clear()
             self.hits.clear()
             self.header(app)
-            self.controls(app)
-            self.footer(app)
+            if app.pickup:
+                self.mission(app)
+            else:
+                self.controls(app)
             self.next = now + 0.10
-        for pixels, rect in self.panels:
+        for pixels, rect in reversed(self.panels):
             mj.mjr_drawPixels(pixels.ravel(), None, rect, app.view.context)
 
     def header(self, app):
@@ -135,6 +136,123 @@ class UI:
             p.text(self.w - 205, 30, f"{app.fps:.0f} FPS", 13, MUTED, True, "rm")
         p.button(self.w - 185, 13, 76, 34, "Play" if app.paused else "Pause", "pause")
         p.button(self.w - 99, 13, 80, 34, "Reset", "reset")
+        self.status_line(app, p)
+        p.finish()
+
+    def mission(self, app):
+        task = app.pickup
+        p = Panel(
+            self,
+            self.w - self.sidebar,
+            self.top,
+            self.sidebar,
+            self.h - self.top,
+            PANEL,
+        )
+        w = p.w
+        t = app.lab.d.time
+        p.text(17, 22, "TASK MONITOR", 12, MUTED, True)
+        mode = (
+            "REPLAY"
+            if app.playhead is not None
+            else ("ACT" if getattr(task, "policy", None) else "IK")
+        )
+        p.text(w - 18, 22, mode, 12, TEAL, True, "rm")
+        p.text(17, 53, "Mug to drawer", 21, TEXT, True)
+        p.text(
+            17,
+            83,
+            task.status,
+            13,
+            ORANGE if task.done and not task.success else TEAL,
+            True,
+        )
+        end = 24 if task.close else 17
+        p.d.rounded_rectangle((17, 102, w - 17, 107), 2, LINE)
+        p.d.rounded_rectangle(
+            (17, 102, 17 + int((w - 34) * min(1, t / end)), 107), 2, TEAL
+        )
+        y = 132
+        phases = [
+            (0, "Locate & grip"),
+            (4.3, "Lift mug"),
+            (5.8, "Open drawer"),
+            (8.95, "Transfer & release"),
+            (14.6, "Verify placement"),
+        ]
+        if task.close:
+            phases.extend([(17, "Close drawer"), (21.4, "Return home")])
+        gap = 22 if p.h < 625 else 27
+        for i, (start, title) in enumerate(phases):
+            passed = (i + 1 < len(phases) and t >= phases[i + 1][0]) or (
+                task.success and app.playhead is None
+            )
+            active = t >= start and not passed
+            c = TEAL if passed else (TEXT if active else MUTED)
+            p.text(18, y, f"{i + 1:02}", 11, c, True)
+            p.text(51, y, title, 13, c, active)
+            if passed or active:
+                p.d.ellipse((w - 30, y - 4, w - 22, y + 4), TEAL if passed else ORANGE)
+            y += gap
+        y += 6
+        p.d.line((17, y, w - 17, y), fill=LINE)
+        p.text(17, y + 21, "DRAWER", 11, MUTED, True)
+        p.text(w // 2, y + 21, "MUG LIFT", 11, MUTED, True)
+        p.text(17, y + 44, f"{task.slide.qpos[0] * 1000:.0f} mm", 17, TEXT, True)
+        p.text(
+            w // 2,
+            y + 44,
+            f"{max(0.0, task.mug.xpos[2] - task.start_z) * 1000:.0f} mm",
+            17,
+            TEXT,
+            True,
+        )
+        y += 70
+        if p.h - y > 245:
+            if app.feeds and app.thumbs:
+                for k, rgb in enumerate(app.thumbs):
+                    x = 17 + k * (w // 2 - 10)
+                    p.image.paste(
+                        Image.fromarray(rgb).resize((w // 2 - 25, 95)), (x, y)
+                    )
+                    p.text(x, y + 107, ("Left wrist", "Right wrist")[k], 11, MUTED)
+            elif task.image is not None:
+                im = Image.fromarray(task.image).resize((106, 106))
+                p.image.paste(im, (17, y))
+                x = 70 + task.detected[0] * 312
+                v = y + 53 - (task.detected[1] + 0.42) * 312
+                p.d.ellipse((x - 12, v - 12, x + 12, v + 12), outline=TEAL, width=2)
+                p.text(135, y + 14, "FIRST SCAN", 11, MUTED, True)
+                for j, axis in enumerate("XY"):
+                    p.text(
+                        135,
+                        y + 45 + j * 23,
+                        f"{axis}  {task.detected[j] * 1000:+.1f} mm",
+                        12,
+                        TEXT,
+                    )
+        y = p.h - 132
+        for i, (label, action) in enumerate(
+            [
+                ("Wrists  F7", "feeds"),
+                ("Cinema  F8", "cinema"),
+                ("Replay  F9", "replay"),
+                ("Manual  C", "reset"),
+            ]
+        ):
+            chosen = (action == "feeds" and app.feeds) or (
+                action == "cinema" and app.cinematic
+            )
+            p.button(
+                16 + (i % 2) * (w // 2 - 11),
+                y + (i // 2) * 40,
+                w // 2 - 21,
+                34,
+                label,
+                action,
+                TEAL if chosen else TEXT,
+            )
+        p.button(16, p.h - 50, w - 32, 36, "Type instruction    /", "prompt", BG, TEAL)
         p.finish()
 
     def controls(self, app):
@@ -232,13 +350,12 @@ class UI:
         )
         p.finish()
 
-    def footer(self, app):
-        p = Panel(self, 0, self.h - self.bottom, self.w - self.sidebar, self.bottom, BG)
+    def status_line(self, app, p):
         live = app.recording
         color = RED if live else (ORANGE if app.paused else TEAL)
-        p.d.ellipse((18, 16, 26, 24), fill=color)
+        p.d.ellipse((18, 67, 26, 75), fill=color)
         status = "REC" if live else ("PAUSED" if app.paused else "LIVE")
-        p.text(36, 20, f"{status}   {app.lab.d.time:05.1f} s", 12, color, True)
+        p.text(36, 71, f"{status}   {app.lab.d.time:05.1f} s", 12, color, True)
         message = "Drag to orbit   /   Right drag to pan   /   Scroll to zoom"
         if app.view.index:
             message = "Fixed view   /   V cycles cameras"
@@ -248,5 +365,6 @@ class UI:
             message = "Enter saves    /    Backspace discards"
         if time.monotonic() < app.notice_end:
             message = app.notice
-        p.text(173, 20, message, 12, MUTED)
-        p.finish()
+        if app.command is not None:
+            message = "> " + app.command[-max(28, (p.w - 210) // 8) :] + "_"
+        p.text(173, 71, message, 12, MUTED)

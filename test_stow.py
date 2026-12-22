@@ -18,7 +18,7 @@ class StowTest(unittest.TestCase):
                 task = Pickup(lab)
                 self.assertFalse(lab.sim.assist_on)
                 self.assertEqual(lab.m.neq, 0)
-                for _step in range(8100):
+                for _step in range(12100):
                     task.step()
                     self.assertEqual(lab.d.actuator("drawer_slide").force[0], 0)
                     if lab.d.time < 5.8:
@@ -28,8 +28,10 @@ class StowTest(unittest.TestCase):
                 self.assertTrue(task.success, task.status)
                 self.assertGreater(task.peak_lift, 0.05)
                 self.assertTrue(task.pulled)
-                self.assertGreater(task.slide.qpos[0], 0.15)
-                self.assertGreater(task.settled, 1)
+                self.assertGreater(task.max_open, 0.15)
+                self.assertLess(task.slide.qpos[0], 0.01)
+                self.assertTrue(task.closed_by_arm)
+                self.assertTrue(task.placed)
                 plate = lab.d.body("prop_dinner_plate")
                 x, y, z = plate.xpos - task.drawer.xpos
                 self.assertAlmostEqual(x, -0.062, delta=0.005)

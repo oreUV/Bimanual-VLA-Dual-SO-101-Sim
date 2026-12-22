@@ -1,0 +1,24 @@
+{
+  "train": 80,
+  "test": 20,
+  "devices": [
+    "CPU"
+  ],
+  "models": {
+    "fp32": {
+      "cpu_median_ms": 0.11546000000000001,
+      "size_bytes": 42968,
+      "heldout_base_mae_mm": 0.03216766193509102
+    },
+    "fp16": {
+      "cpu_median_ms": 0.111913,
+      "size_bytes": 21520,
+      "heldout_base_mae_mm": 0.03235047683119774
+    },
+    "int8": {
+      "cpu_median_ms": 0.13827,
+      "size_bytes": 14104,
+      "heldout_base_mae_mm": 3.726630687713623
+    }
+  }
+}
