@@ -314,10 +314,7 @@ class Studio:
         cmd = self.ui.hit(fx, fy)
         if cmd and button == glfw.MOUSE_BUTTON_LEFT:
             self.action(cmd)
-        elif (
-            fx < self.ui.w - self.ui.sidebar
-            and self.ui.top <= fy < self.ui.h - self.ui.bottom
-        ):
+        elif 0 <= fx < self.ui.w - self.ui.sidebar and self.ui.top <= fy < self.ui.h:
             self.drag = (x, y, button)
 
     def motion(self, win, x, y):
